@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <!-- viewport-fit=cover lets the page use the full screen on notched phones -->
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#101113">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <meta name="apple-mobile-web-app-title" content="Royal Robotics">
+  <title>Royal Robotics Media</title>
+
+  <!-- Marks that JavaScript is on, so the loading screen only shows when JS can remove it -->
+  <script>document.documentElement.className += ' js';</script>
+
+  <style>
+    /* ===== Easy-to-change colors ===== */
+    :root {
+      --bg: #101113;      /* dark background (matches LibrePhotos dark theme) */
+      --accent: #9b4dff;  /* team purple, used for the spinner and button */
+      --text: #c9c9cf;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;              /* no scrollbars on the wrapper; the app scrolls inside */
+      background: var(--bg);
+      overscroll-behavior: none;     /* no bounce / pull-to-refresh on the wrapper */
+      -webkit-text-size-adjust: 100%;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+
+    /* Full-screen stage. Pinned to all four edges instead of using 100vh,
+       so mobile browser toolbars never cut off the bottom. */
+    #stage {
+      position: fixed;
+      top: 0;
+      right: 0;
+      bottom: 0;
+      left: 0;
+      /* keeps the app out from under the iPhone notch, home bar and rounded corners */
+      padding:
+        env(safe-area-inset-top, 0px)
+        env(safe-area-inset-right, 0px)
+        env(safe-area-inset-bottom, 0px)
+        env(safe-area-inset-left, 0px);
+      background: var(--bg);
+    }
+
+    /* The embedded site: fills the stage, no border, no gaps */
+    #app {
+      display: block;
+      width: 100%;
+      height: 100%;
+      margin: 0;
+      padding: 0;
+      border: 0;
+      background: var(--bg);
+    }
+
+    /* ===== Loading screen ===== */
+    #loader {
+      position: absolute;
+      top: 0;
+      right: 0;
+      bottom: 0;
+      left: 0;
+      z-index: 1;
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 16px;
+      padding: 24px;
+      text-align: center;
+      color: var(--text);
+      background: var(--bg);
+      transition: opacity 0.35s ease, visibility 0.35s ease;
+    }
+    .js #loader { display: flex; }
+    #loader.done {
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+    }
+
+    .spinner {
+      width: 44px;
+      height: 44px;
+      border-radius: 50%;
+      border: 3px solid rgba(255, 255, 255, 0.12);
+      border-top-color: var(--accent);
+      animation: spin 0.9s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    #loader-msg {
+      margin: 0;
+      max-width: 32ch;
+      font-size: 15px;
+      line-height: 1.4;
+    }
+
+    #fallback {
+      color: var(--accent);
+      font-size: 15px;
+      text-decoration: none;
+      padding: 10px 20px;
+      border: 1px solid currentColor;
+      border-radius: 999px;
+    }
+    #fallback[hidden] { display: none; }
+    #fallback:hover, #fallback:focus-visible { background: rgba(155, 77, 255, 0.12); }
+
+    /* Slightly bigger touch targets and text on small phones */
+    @media (max-width: 380px) {
+      #loader-msg, #fallback { font-size: 14px; }
+    }
+
+    /* Calmer animations for people who turn motion down */
+    @media (prefers-reduced-motion: reduce) {
+      .spinner { animation-duration: 2.5s; }
+      #loader { transition: none; }
+    }
+  </style>
+</head>
+<body>
+  <div id="stage">
+    <!-- ===== THE ONE LINE TO EDIT: put the page you want to show in src ===== -->
+    <iframe
+      id="app"
+      src="https://royal.burningumbrella.xyz/"
+      title="Royal Robotics Media"
+      allow="fullscreen; autoplay; clipboard-write; picture-in-picture; web-share"
+      allowfullscreen
+      referrerpolicy="strict-origin-when-cross-origin"></iframe>
+
+    <div id="loader" role="status" aria-live="polite">
+      <div class="spinner" aria-hidden="true"></div>
+      <p id="loader-msg">Loading…</p>
+      <a id="fallback" href="#" target="_top" rel="noopener" hidden>Open it directly</a>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      var stage = document.getElementById('stage');
+      var frame = document.getElementById('app');
+      var loader = document.getElementById('loader');
+      var msg = document.getElementById('loader-msg');
+      var fallback = document.getElementById('fallback');
+      var SLOW_MS = 12000; // after 12 seconds, offer a direct link
+
+      // The fallback button always points at whatever is in the iframe's src
+      fallback.href = frame.src;
+
+      // If it's taking too long, the server is probably off or asleep
+      var slowTimer = setTimeout(function () {
+        msg.textContent = 'Still loading. The photo server may be offline right now.';
+        fallback.hidden = false;
+      }, SLOW_MS);
+
+      // Hide the loading screen once the site has loaded
+      frame.addEventListener('load', function () {
+        clearTimeout(slowTimer);
+        loader.classList.add('done');
+        try { frame.focus(); } catch (e) { /* scroll and keys go straight to the app */ }
+      });
+
+      // Pins the stage to the real visible height. Fixes in-app browsers
+      // (Discord, Instagram, older iPhones) that size full-screen pages wrong.
+      var raf = 0;
+      function fit() {
+        cancelAnimationFrame(raf);
+        raf = requestAnimationFrame(function () {
+          stage.style.height = window.innerHeight + 'px';
+        });
+      }
+      fit();
+      window.addEventListener('resize', fit);
+      window.addEventListener('orientationchange', function () { setTimeout(fit, 150); });
+    })();
+  </script>
+</body>
+</html>
